@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 774" width="1120" height="774" role="img"><title>Що робить сервер під час продажу</title><desc>Шлях запиту через FastAPI, межа транзакції та три приклади результатів на одній книзі.</desc><rect width="1120" height="774" fill="#fbf9f3"/>
+<text x="36" y="38" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#00685d">BookFlow</text>
+<text x="170" y="38" font-family="Arial, sans-serif" font-size="17" font-weight="400" fill="#405b62">Робота У2</text>
+<text x="36" y="96" font-family="Arial, sans-serif" font-size="45" font-weight="700" fill="#172f36">Як сервер проводить продаж</text>
+<text x="38" y="134" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#405b62">POST /sales   ·   книга 101   ·   магазин 20   ·   на початку 2 примірники</text>
+<rect x="36" y="183" width="220" height="116" rx="12" fill="#eceee8"/>
+<text x="50" y="216" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#172f36">Клієнт</text>
+<text x="50" y="250" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Надсилає UUID</text>
+<text x="50" y="275" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">та кількість.</text>
+<path d="M262 240 h36 m-6 -5 l6 5 -6 5" fill="none" stroke="#405b62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="309" y="183" width="220" height="116" rx="12" fill="#e3eaf9"/>
+<text x="323" y="216" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#172f36">FastAPI · У2</text>
+<text x="323" y="250" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Перевіряє вхід,</text>
+<text x="323" y="275" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">бере з’єднання.</text>
+<path d="M535 240 h36 m-6 -5 l6 5 -6 5" fill="none" stroke="#405b62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="582" y="183" width="220" height="116" rx="12" fill="#dceddf"/>
+<text x="596" y="216" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#172f36">SQL · У1</text>
+<text x="596" y="250" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Перевіряє ключ,</text>
+<text x="596" y="275" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">списує запас.</text>
+<path d="M808 240 h36 m-6 -5 l6 5 -6 5" fill="none" stroke="#405b62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="855" y="183" width="229" height="116" rx="12" fill="#e3eaf9"/>
+<text x="869" y="216" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#172f36">FastAPI · У2</text>
+<text x="869" y="250" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Повертає успіх</text>
+<text x="869" y="275" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">після COMMIT.</text>
+<path d="M330 309 v13 H1060 v-13" fill="none" stroke="#31549c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="457" y="350" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#31549c">Одна транзакція на одному з’єднанні</text>
+<text x="36" y="413" font-family="Arial, sans-serif" font-size="29" font-weight="700" fill="#172f36">Три запити поспіль</text>
+<text x="36" y="445" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#405b62">K і L позначають різні UUID. Між запитами набір даних той самий.</text>
+<rect x="36" y="471" width="1048" height="52" rx="7" fill="#eeeee6"/>
+<text x="52" y="504" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#172f36">Ключ K · купити 1</text>
+<text x="497" y="504" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#00685d">201 · новий sale_id</text>
+<text x="939" y="504" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#172f36">1 шт.</text>
+<rect x="36" y="529" width="1048" height="52" rx="7" fill="#eeeee6"/>
+<text x="52" y="562" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#172f36">Ключ K · повторити покупку</text>
+<text x="497" y="562" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#31549c">201 · той самий sale_id</text>
+<text x="939" y="562" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#172f36">1 шт.</text>
+<rect x="36" y="587" width="1048" height="52" rx="7" fill="#eeeee6"/>
+<text x="52" y="620" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#172f36">Ключ L · купити 2</text>
+<text x="497" y="620" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#964223">409 · insufficient_stock</text>
+<text x="939" y="620" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#172f36">1 шт.</text>
+<text x="36" y="694" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#31549c">Що перевіряєш самостійно</text>
+<text x="36" y="728" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#172f36">На заміні SQL перевір форму HTTP і коди. З реальною БД підтвердь одне списання.</text>
+</svg>

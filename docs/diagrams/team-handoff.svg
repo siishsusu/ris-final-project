@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 714" width="1120" height="714" role="img"><title>Від трьох частин до одного демо</title><desc>Три паралельні завдання сходяться на перевірці одного продажу через Nginx.</desc><rect width="1120" height="714" fill="#fbf9f3"/>
+<text x="36" y="38" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#00685d">BookFlow</text>
+<text x="170" y="38" font-family="Arial, sans-serif" font-size="17" font-weight="400" fill="#405b62">План команди</text>
+<text x="36" y="96" font-family="Arial, sans-serif" font-size="45" font-weight="700" fill="#172f36">Від трьох частин до одного демо</text>
+<text x="38" y="134" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#405b62">Спільний приклад для старту — книга 101, магазин 20, початковий залишок 2 шт.</text>
+<rect x="36" y="169" width="336" height="230" rx="12" fill="#dceddf"/>
+<text x="56" y="201" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#00685d">У1  /  Дані</text>
+<text x="56" y="239" font-family="Arial, sans-serif" font-size="31" font-weight="700" fill="#172f36">PostgreSQL</text>
+<text x="56" y="272" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Схема, малий набір,</text>
+<text x="56" y="297" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">операції обліку.</text>
+<path d="M56 313 h296" fill="none" stroke="#00685d" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56" y="338" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#00685d">Передає У2</text>
+<text x="56" y="363" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">SQL для продажу, ID</text>
+<text x="56" y="386" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">та очікуваний залишок.</text>
+<rect x="392" y="169" width="336" height="230" rx="12" fill="#e3eaf9"/>
+<text x="412" y="201" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#31549c">У2  /  Сервер</text>
+<text x="412" y="239" font-family="Arial, sans-serif" font-size="31" font-weight="700" fill="#172f36">FastAPI</text>
+<text x="412" y="272" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Маршрути, валідація,</text>
+<text x="412" y="297" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">результати та помилки.</text>
+<path d="M412 313 h296" fill="none" stroke="#31549c" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="412" y="338" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#31549c">Передає У3</text>
+<text x="412" y="363" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Команду старту, порт</text>
+<text x="412" y="386" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">і приклади HTTP-запитів.</text>
+<rect x="748" y="169" width="336" height="230" rx="12" fill="#f7e6d9"/>
+<text x="768" y="201" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#964223">У3  /  Стенд</text>
+<text x="768" y="239" font-family="Arial, sans-serif" font-size="31" font-weight="700" fill="#172f36">Compose + k6</text>
+<text x="768" y="272" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Мережа, Nginx, клієнт</text>
+<text x="768" y="297" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">і режими запуску.</text>
+<path d="M768 313 h296" fill="none" stroke="#964223" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="768" y="338" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#964223">Передає команді</text>
+<text x="768" y="363" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">Єдину адресу й команду</text>
+<text x="768" y="386" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#172f36">для короткого прогону.</text>
+<path d="M204 399 v31" fill="none" stroke="#172f36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M560 399 v31" fill="none" stroke="#172f36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M916 399 v31" fill="none" stroke="#172f36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M204 430 H916 M560 430 v25" fill="none" stroke="#172f36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M555 449 l5 6 5 -6" fill="none" stroke="#172f36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="36" y="460" width="1048" height="118" rx="12" fill="#172f36"/>
+<text x="58" y="492" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#ffc477">Спільний прогін</text>
+<text x="58" y="537" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#ffffff">Клієнт   →   Nginx   →   FastAPI   →   PostgreSQL</text>
+<text x="38" y="628" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#00685d">Ознака готовності</text>
+<text x="38" y="664" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#172f36">Продаж та його повтор повертають один sale_id. У магазині залишається 1 примірник.</text>
+</svg>
