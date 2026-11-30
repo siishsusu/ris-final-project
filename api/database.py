@@ -1,5 +1,5 @@
 import os
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -18,30 +18,37 @@ BUSINESS_ERRORS = {
 }
 
 
+def _open_pool(stack: ExitStack, variable: str):
+    dsn = os.getenv(variable)
+    if not dsn:
+        return None
+    pool = ConnectionPool(dsn, min_size=0, max_size=4, timeout=3, open=False)
+    return stack.enter_context(pool)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    dsn = os.getenv("DATABASE_URL")
-    pool = ConnectionPool(dsn, min_size=0, max_size=4, timeout=3, open=False) if dsn else None
-    app.state.pool = pool
-    if pool is not None:
-        pool.open()
-    try:
+    with ExitStack() as stack:
+        app.state.pool = _open_pool(stack, "DATABASE_URL")
+        app.state.report_pool = _open_pool(stack, "REPORT_DATABASE_URL")
         yield
-    finally:
-        if pool is not None:
-            pool.close()
 
 
 @contextmanager
-def transaction(request: Request):
-    pool = request.app.state.pool
+def transaction(request: Request, *, report: bool = False):
+    if report:
+        pool = request.app.state.report_pool
+        unavailable = "report_database_unavailable"
+    else:
+        pool = request.app.state.pool
+        unavailable = "database_unavailable"
     if pool is None:
-        raise ApiError(503, "database_unavailable")
+        raise ApiError(503, unavailable)
     try:
         with pool.connection() as conn:
             yield conn
     except (PoolTimeout, psycopg.OperationalError) as exc:
-        raise ApiError(503, "database_unavailable") from exc
+        raise ApiError(503, unavailable) from exc
     except psycopg.Error as exc:
         if exc.sqlstate in BUSINESS_ERRORS:
             raise ApiError(*BUSINESS_ERRORS[exc.sqlstate]) from exc

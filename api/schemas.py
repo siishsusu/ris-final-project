@@ -64,3 +64,11 @@ class LocationStock(BaseModel):
 
 class SaleReceipt(BaseModel):
     sale_id: int
+
+
+class Shortage(BaseModel):
+    store_id: EntityId
+    book_id: EntityId
+    demand_qty: int
+    available_qty: int
+    shortage_qty: int

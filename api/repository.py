@@ -1,10 +1,11 @@
+from datetime import datetime
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
 from .schemas import (
     CreatedShipment, DispatchedShipment, InboundShipment, LocationStock,
-    ReceivedShipment, SaleReceipt, SaleRequest, TransferShipment,
+    ReceivedShipment, SaleReceipt, SaleRequest, Shortage, TransferShipment,
 )
 
 
@@ -48,3 +49,14 @@ def receive_shipment(conn, key: UUID, shipment_id: int) -> ReceivedShipment:
         (key, shipment_id),
     ).fetchone()
     return ReceivedShipment(shipment_id=row[0], status=row[1])
+
+
+def shortages(conn, as_of: datetime) -> list[Shortage]:
+    rows = conn.execute(
+        "SELECT store_id, book_id, demand_qty, available_qty, shortage_qty "
+        "FROM shortages(%s::timestamptz) ORDER BY store_id, book_id",
+        (as_of,),
+    ).fetchall()
+    return [Shortage(store_id=store, book_id=book, demand_qty=demand,
+                     available_qty=available, shortage_qty=missing)
+            for store, book, demand, available, missing in rows]
