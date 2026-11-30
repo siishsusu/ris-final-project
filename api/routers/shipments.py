@@ -4,10 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Path, Request
 from pydantic import Field
 
-from ..schemas import CreatedShipment, DispatchedShipment, InboundShipment, TransferShipment
-
 from .. import repository
 from ..database import transaction
+from ..schemas import (
+    CreatedShipment, DispatchedShipment, InboundShipment, ReceivedShipment, TransferShipment,
+)
 
 router = APIRouter()
 
@@ -30,3 +31,13 @@ def dispatch_shipment(
 ):
     with transaction(request) as conn:
         return repository.dispatch_shipment(conn, key, id)
+
+
+@router.post("/shipments/{id}/receive", response_model=ReceivedShipment)
+def receive_shipment(
+    id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    request: Request,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+):
+    with transaction(request) as conn:
+        return repository.receive_shipment(conn, key, id)

@@ -52,6 +52,11 @@ class DispatchedShipment(BaseModel):
     status: Literal["in_transit"]
 
 
+class ReceivedShipment(BaseModel):
+    shipment_id: EntityId
+    status: Literal["delivered"]
+
+
 class LocationStock(BaseModel):
     location_id: int
     qty: int

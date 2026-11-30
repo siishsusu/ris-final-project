@@ -4,7 +4,7 @@ from psycopg.types.json import Jsonb
 
 from .schemas import (
     CreatedShipment, DispatchedShipment, InboundShipment, LocationStock,
-    SaleReceipt, SaleRequest, TransferShipment,
+    ReceivedShipment, SaleReceipt, SaleRequest, TransferShipment,
 )
 
 
@@ -40,3 +40,11 @@ def dispatch_shipment(conn, key: UUID, shipment_id: int) -> DispatchedShipment:
     row = conn.execute("SELECT shipment_id, status FROM dispatch_shipment(%s::uuid, %s::bigint)",
                  (key, shipment_id)).fetchone()
     return DispatchedShipment(shipment_id=row[0], status=row[1])
+
+
+def receive_shipment(conn, key: UUID, shipment_id: int) -> ReceivedShipment:
+    row = conn.execute(
+        "SELECT shipment_id, status FROM receive_shipment(%s::uuid, %s::bigint)",
+        (key, shipment_id),
+    ).fetchone()
+    return ReceivedShipment(shipment_id=row[0], status=row[1])

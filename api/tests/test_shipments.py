@@ -97,3 +97,46 @@ def test_dispatch_invalid_request(server, shipment_id, key):
     assert response.status_code == 422
     assert response.json() == {"error": {"code": "invalid_request"}}
     pool.connection.assert_not_called()
+
+
+def test_receive_and_replay(server):
+    client, pool = server
+    execute = pool.connection.return_value.__enter__.return_value.execute
+    execute.return_value.fetchone.return_value = (45, "delivered")
+    key = uuid4()
+    for _ in range(2):
+        response = client.post("/shipments/45/receive", headers={"Idempotency-Key": str(key)})
+        assert response.status_code == 200
+        assert response.json() == {"shipment_id": 45, "status": "delivered"}
+        query, params = execute.call_args.args
+        assert "FROM receive_shipment(" in query
+        assert params == (key, 45)
+
+
+@pytest.mark.parametrize("state,status,code", [
+    ("BF001", 404, "not_found"),
+    ("BF003", 409, "idempotency_conflict"),
+    ("BF005", 409, "invalid_transition"),
+])
+def test_receive_failure(server, state, status, code):
+    client, pool = server
+
+    class ReceiptError(psycopg.Error):
+        sqlstate = state
+
+    connection = pool.connection.return_value
+    connection.__enter__.return_value.execute.side_effect = ReceiptError()
+    response = client.post("/shipments/45/receive", headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == status
+    assert response.json() == {"error": {"code": code}}
+    assert connection.__exit__.call_args.args[0] is ReceiptError
+
+
+def test_receive_commit_failure(server):
+    client, pool = server
+    connection = pool.connection.return_value
+    connection.__enter__.return_value.execute.return_value.fetchone.return_value = (45, "delivered")
+    connection.__exit__.side_effect = psycopg.OperationalError()
+    response = client.post("/shipments/45/receive", headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 503
+    assert response.json() == {"error": {"code": "database_unavailable"}}
