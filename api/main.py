@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 import psycopg
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, Path, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool, PoolTimeout
@@ -15,6 +15,11 @@ class SaleRequest(BaseModel):
     store_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
     book_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
     qty: Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
+
+
+class LocationStock(BaseModel):
+    location_id: int
+    qty: int
 
 
 class SaleReceipt(BaseModel):
@@ -92,4 +97,24 @@ def create_sale(
     except psycopg.Error as exc:
         if exc.sqlstate in SALE_ERRORS:
             return error(*SALE_ERRORS[exc.sqlstate])
+        raise
+
+
+@app.get("/books/{id}/availability", response_model=list[LocationStock])
+def availability(id: Annotated[int, Path(gt=0, le=2**63 - 1)], request: Request):
+    pool = request.app.state.pool
+    if pool is None:
+        return error(503, "database_unavailable")
+    try:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT location_id, qty FROM availability(%s::bigint) ORDER BY location_id",
+                (id,),
+            ).fetchall()
+        return [LocationStock(location_id=location, qty=qty) for location, qty in rows]
+    except (PoolTimeout, psycopg.OperationalError):
+        return error(503, "database_unavailable")
+    except psycopg.Error as exc:
+        if exc.sqlstate == "BF001":
+            return error(404, "not_found")
         raise

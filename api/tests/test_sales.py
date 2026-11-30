@@ -4,18 +4,8 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 
 from api.main import app
-
-
-@pytest.fixture
-def server(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    with TestClient(app) as client:
-        pool = MagicMock()
-        app.state.pool = pool
-        yield client, pool
 
 
 def test_sale_replay_and_shortage(server):
