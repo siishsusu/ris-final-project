@@ -88,3 +88,7 @@ erDiagram
 | Спробувати продати ще чотири | 7 | 0 | 3 | 409, попередній залишок збережено |
 
 Окремий випадок для звіту: при попиті 6 і відсутньому рядку `inventory` для магазину звіт повертає `available_qty=0`, `shortage_qty=6`.
+
+## Службові таблиці подій
+
+До восьми предметних таблиць додаються `shipment_outbox(event_id UUID PK, shipment_id FK, event_type, occurred_at, published_at NULL)` з унікальною парою shipment_id/event_type та `shipment_event_log(event_id UUID PK, shipment_id FK, processed_at)`. У прототипі тип події — `shipment.received`. Подія створюється при першому успішному отриманні в тій самій транзакції. Видавець передає event_id, shipment_id, event_type та occurred_at. Споживач при конфлікті event_id підтверджує вже зафіксований запис. Відновлення тестового набору охоплює обидві таблиці, репліку та чергу.
