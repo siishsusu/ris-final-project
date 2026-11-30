@@ -55,3 +55,45 @@ def test_create_shipment_error(server, state, status, code):
     response = client.post("/shipments", json=TRANSFER, headers={"Idempotency-Key": str(uuid4())})
     assert response.status_code == status
     assert response.json() == {"error": {"code": code}}
+
+
+def test_dispatch_and_replay(server):
+    client, pool = server
+    execute = pool.connection.return_value.__enter__.return_value.execute
+    execute.return_value.fetchone.return_value = (45, "in_transit")
+    key = uuid4()
+    for _ in range(2):
+        response = client.post("/shipments/45/dispatch", headers={"Idempotency-Key": str(key)})
+        assert response.status_code == 200
+        assert response.json() == {"shipment_id": 45, "status": "in_transit"}
+        assert execute.call_args.args[1] == (key, 45)
+
+
+@pytest.mark.parametrize("state,status,code", [
+    ("BF001", 404, "not_found"),
+    ("BF002", 409, "insufficient_stock"),
+    ("BF003", 409, "idempotency_conflict"),
+    ("BF005", 409, "invalid_transition"),
+])
+def test_dispatch_failure_rolls_back(server, state, status, code):
+    client, pool = server
+
+    class DispatchError(psycopg.Error):
+        sqlstate = state
+
+    connection = pool.connection.return_value
+    connection.__enter__.return_value.execute.side_effect = DispatchError()
+    response = client.post("/shipments/45/dispatch", headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == status
+    assert response.json() == {"error": {"code": code}}
+    assert connection.__exit__.call_args.args[0] is DispatchError
+
+
+@pytest.mark.parametrize("shipment_id,key", [("0", str(uuid4())), ("45", None), ("45", "invalid")])
+def test_dispatch_invalid_request(server, shipment_id, key):
+    client, pool = server
+    response = client.post(f"/shipments/{shipment_id}/dispatch",
+                           headers={"Idempotency-Key": key} if key else {})
+    assert response.status_code == 422
+    assert response.json() == {"error": {"code": "invalid_request"}}
+    pool.connection.assert_not_called()

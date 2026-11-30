@@ -56,6 +56,11 @@ class CreatedShipment(BaseModel):
     status: Literal["created"]
 
 
+class DispatchedShipment(BaseModel):
+    shipment_id: EntityId
+    status: Literal["in_transit"]
+
+
 class LocationStock(BaseModel):
     location_id: int
     qty: int
@@ -75,6 +80,7 @@ BUSINESS_ERRORS = {
     "BF002": (409, "insufficient_stock"),
     "BF003": (409, "idempotency_conflict"),
     "BF004": (422, "invalid_request"),
+    "BF005": (409, "invalid_transition"),
 }
 
 
@@ -178,6 +184,31 @@ def create_shipment(
                  shipment.to_location_id, items),
             ).fetchone()
             result = CreatedShipment(shipment_id=row[0], status=row[1])
+        return result
+    except (PoolTimeout, psycopg.OperationalError):
+        return error(503, "database_unavailable")
+    except psycopg.Error as exc:
+        if exc.sqlstate in BUSINESS_ERRORS:
+            return error(*BUSINESS_ERRORS[exc.sqlstate])
+        raise
+
+
+@app.post("/shipments/{id}/dispatch", response_model=DispatchedShipment)
+def dispatch_shipment(
+    id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    request: Request,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+):
+    pool = request.app.state.pool
+    if pool is None:
+        return error(503, "database_unavailable")
+    try:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "SELECT shipment_id, status FROM dispatch_shipment(%s::uuid, %s::bigint)",
+                (key, id),
+            ).fetchone()
+            result = DispatchedShipment(shipment_id=row[0], status=row[1])
         return result
     except (PoolTimeout, psycopg.OperationalError):
         return error(503, "database_unavailable")
