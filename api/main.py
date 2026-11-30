@@ -1,20 +1,59 @@
 import os
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
 from fastapi import FastAPI, Header, Path, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool, PoolTimeout
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+EntityId = Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
+Quantity = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 
 
 class SaleRequest(BaseModel):
-    store_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
-    book_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]
-    qty: Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
+    store_id: EntityId
+    book_id: EntityId
+    qty: Quantity
+
+
+class ShipmentItem(BaseModel):
+    book_id: EntityId
+    qty: Quantity
+
+
+class Shipment(BaseModel):
+    to_location_id: EntityId
+    items: Annotated[list[ShipmentItem], Field(min_length=1)]
+
+    @field_validator("items")
+    @classmethod
+    def canonical_items(cls, items: list[ShipmentItem]) -> list[ShipmentItem]:
+        if len({item.book_id for item in items}) != len(items):
+            raise ValueError("duplicate book in shipment")
+        return sorted(items, key=lambda item: item.book_id)
+
+
+class InboundShipment(Shipment):
+    kind: Literal["inbound"]
+    supplier_id: EntityId
+    from_location_id: None = None
+
+
+class TransferShipment(Shipment):
+    kind: Literal["transfer"]
+    from_location_id: EntityId
+    supplier_id: None = None
+
+
+class CreatedShipment(BaseModel):
+    shipment_id: EntityId
+    status: Literal["created"]
 
 
 class LocationStock(BaseModel):
@@ -30,8 +69,8 @@ def error(status: int, code: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code}})
 
 
-# SQLSTATE contract for the sale operation supplied by Member 1.
-SALE_ERRORS = {
+# SQLSTATE contract shared with the database operations.
+BUSINESS_ERRORS = {
     "BF001": (404, "not_found"),
     "BF002": (409, "insufficient_stock"),
     "BF003": (409, "idempotency_conflict"),
@@ -95,8 +134,8 @@ def create_sale(
     except (PoolTimeout, psycopg.OperationalError):
         return error(503, "database_unavailable")
     except psycopg.Error as exc:
-        if exc.sqlstate in SALE_ERRORS:
-            return error(*SALE_ERRORS[exc.sqlstate])
+        if exc.sqlstate in BUSINESS_ERRORS:
+            return error(*BUSINESS_ERRORS[exc.sqlstate])
         raise
 
 
@@ -117,4 +156,32 @@ def availability(id: Annotated[int, Path(gt=0, le=2**63 - 1)], request: Request)
     except psycopg.Error as exc:
         if exc.sqlstate == "BF001":
             return error(404, "not_found")
+        raise
+
+
+@app.post("/shipments", status_code=201, response_model=CreatedShipment)
+def create_shipment(
+    shipment: Annotated[InboundShipment | TransferShipment, Field(discriminator="kind")],
+    request: Request,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+):
+    pool = request.app.state.pool
+    if pool is None:
+        return error(503, "database_unavailable")
+    items = Jsonb([item.model_dump() for item in shipment.items])
+    try:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "SELECT shipment_id, status FROM create_shipment("
+                "%s::uuid, %s::text, %s::bigint, %s::bigint, %s::bigint, %s::jsonb)",
+                (key, shipment.kind, shipment.supplier_id, shipment.from_location_id,
+                 shipment.to_location_id, items),
+            ).fetchone()
+            result = CreatedShipment(shipment_id=row[0], status=row[1])
+        return result
+    except (PoolTimeout, psycopg.OperationalError):
+        return error(503, "database_unavailable")
+    except psycopg.Error as exc:
+        if exc.sqlstate in BUSINESS_ERRORS:
+            return error(*BUSINESS_ERRORS[exc.sqlstate])
         raise
