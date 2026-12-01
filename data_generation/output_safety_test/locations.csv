@@ -1,0 +1,11 @@
+id,code,name,kind,city
+1,WH-001,Warehouse Kyiv,warehouse,Kyiv
+2,WH-002,Warehouse Lviv,warehouse,Lviv
+3,WH-003,Warehouse Kharkiv,warehouse,Kharkiv
+4,ST-001,Book Store Odesa,store,Odesa
+5,ST-002,Book Store Dnipro,store,Dnipro
+6,ST-003,Book Store Ternopil,store,Ternopil
+7,ST-004,Book Store Vinnytsia,store,Vinnytsia
+8,ST-005,Book Store Chernihiv,store,Chernihiv
+9,ST-006,Book Store Poltava,store,Poltava
+10,ST-007,Book Store Lutsk,store,Lutsk

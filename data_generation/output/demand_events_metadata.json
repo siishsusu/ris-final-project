@@ -1,0 +1,19 @@
+{
+    "event_count": 50000,
+    "seed": 20261201,
+    "window_hours": 168,
+    "window_start": "2026-11-24T20:54:42.408189+00:00",
+    "as_of": "2026-12-01T20:54:42.408189+00:00",
+    "store_ids": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+    ],
+    "book_count": 20000,
+    "quantity_min": 1,
+    "quantity_max": 3
+}
