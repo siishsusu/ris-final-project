@@ -1,0 +1,152 @@
+services:
+  postgres-primary:
+    image: postgres:16
+    container_name: bookflow-primary
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_password}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - listen_addresses=*
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - hot_standby=on
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+      - ./docker/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
+  db-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bookflow-db-init
+    command: ["python", "data_base/init_db.py"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres_dev_password}@postgres-primary:5432/postgres
+      APP_DATABASE: ${APP_DATABASE:-bookflow}
+      APP_USER: ${APP_USER:-bookflow}
+      APP_PASSWORD: ${APP_PASSWORD:-bookflow_dev_password}
+      REPLICATION_USER: ${REPLICATION_USER:-replicator}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator_dev_password}
+
+      BOOK_COUNT: ${BOOK_COUNT:-20000}
+      DATA_SEED: ${DATA_SEED:-42}
+      INVENTORY_MIN: ${INVENTORY_MIN:-5}
+      INVENTORY_MAX: ${INVENTORY_MAX:-40}
+      HOT_STOCK: ${HOT_STOCK:-10}
+      E3_EVENTS: ${E3_EVENTS:-10000}
+      OVERLOAD_EVENTS: ${OVERLOAD_EVENTS:-50000}
+    volumes:
+      - ./data_generation/output:/app/data_generation/output
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - bookflow-network
+    restart: "no"
+
+  postgres-replica:
+    image: postgres:16
+    container_name: bookflow-replica
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_USER: ${REPLICATION_USER:-replicator}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator_dev_password}
+    command: ["/bin/bash", "/scripts/replica-entrypoint.sh"]
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+      - ./docker/replica-entrypoint.sh:/scripts/replica-entrypoint.sh:ro
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
+  # Redis cache infrastructure.
+  # Application-level cache logic is implemented separately.
+  redis:
+    image: redis:7-alpine
+    container_name: bookflow-redis
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bookflow-api
+    command:
+      - uvicorn
+      - api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      DATABASE_URL: postgresql://${APP_USER:-bookflow}:${APP_PASSWORD:-bookflow_dev_password}@postgres-primary:5432/${APP_DATABASE:-bookflow}
+      REPORT_DATABASE_URL: postgresql://${APP_USER:-bookflow}:${APP_PASSWORD:-bookflow_dev_password}@postgres-replica:5432/${APP_DATABASE:-bookflow}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      postgres-replica:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
+volumes:
+  postgres_primary_data:
+  postgres_replica_data:
+
+networks:
+  bookflow-network:
+    driver: bridge
