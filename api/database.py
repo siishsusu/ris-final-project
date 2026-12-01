@@ -5,6 +5,7 @@ import psycopg
 from fastapi import FastAPI, Request
 from psycopg_pool import ConnectionPool, PoolTimeout
 
+from .availability_cache import open_availability_cache
 from .errors import ApiError
 
 
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
     with ExitStack() as stack:
         app.state.pool = _open_pool(stack, "DATABASE_URL")
         app.state.report_pool = _open_pool(stack, "REPORT_DATABASE_URL")
+        app.state.availability_cache = open_availability_cache(stack)
         yield
 
 
