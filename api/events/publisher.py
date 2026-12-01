@@ -7,11 +7,11 @@ import pika
 import psycopg
 from pika.adapters.blocking_connection import BlockingChannel
 
+from .broker import RETRY_DELAY, SHIPMENT_QUEUE, connection_parameters
+
 
 LOGGER = logging.getLogger(__name__)
-SHIPMENT_QUEUE = "shipment.received"
 POLL_INTERVAL = 0.5
-RETRY_DELAY = 2
 
 
 def publish_next(conn: psycopg.Connection, channel: BlockingChannel) -> bool:
@@ -59,11 +59,7 @@ def publish_next(conn: psycopg.Connection, channel: BlockingChannel) -> bool:
 
 
 def run(database_url: str, rabbitmq_url: str):
-    parameters = pika.URLParameters(rabbitmq_url)
-    parameters.socket_timeout = 5
-    parameters.stack_timeout = 10
-    parameters.blocked_connection_timeout = 10
-    parameters.heartbeat = 30
+    parameters = connection_parameters(rabbitmq_url)
     while True:
         try:
             with pika.BlockingConnection(parameters) as broker:
