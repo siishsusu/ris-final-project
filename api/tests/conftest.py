@@ -10,6 +10,7 @@ from api.main import app
 def server(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("REPORT_DATABASE_URL", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
     with TestClient(app) as client:
         pool = MagicMock()
         app.state.pool = pool
