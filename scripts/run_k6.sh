@@ -30,7 +30,9 @@ for kv in "$@"; do ENVARGS+=(-e "$kv"); done
   echo "mem_mb=$(free -m | awk '/Mem:/{print $2}')"
 } > "$OUT/meta.txt"
 
-: > results/nginx/access.log   # clean nginx log for this run
+touch results/nginx/access.log
+LOG_START=$(stat -c %s results/nginx/access.log)   # this run = bytes appended after this point
+T_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # --- run k6: local binary if present, otherwise the official image on the compose network ---
 if command -v k6 >/dev/null 2>&1; then
@@ -47,7 +49,11 @@ else
 fi
 
 # --- evidence from nginx ---
-cp results/nginx/access.log "$OUT/nginx_access.log"
+T_END=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+tail -c +$((LOG_START + 1)) results/nginx/access.log > "$OUT/nginx_access.log"
+if [ -f results/metrics/metrics.csv ]; then
+  awk -F, -v a="$T_START" -v b="$T_END" 'NR==1 || ($1>=a && $1<=b)' results/metrics/metrics.csv > "$OUT/metrics.csv"
+fi
 scripts/upstream_stats.sh "$OUT/nginx_access.log" > "$OUT/upstream.txt"
 awk '{for(i=1;i<=NF;i++) if($i ~ /^status=/) c[$i]++} END{for(k in c) print c[k], k}' \
     "$OUT/nginx_access.log" | sort -rn > "$OUT/status_codes.txt"
@@ -55,3 +61,4 @@ awk '{for(i=1;i<=NF;i++) if($i ~ /^status=/) c[$i]++} END{for(k in c) print c[k]
 echo "Saved to $OUT"
 echo "--- requests per upstream ---"; cat "$OUT/upstream.txt"
 echo "--- status codes ---";          cat "$OUT/status_codes.txt"
+echo "Next: run the stock reconciliation (У1) and save its output into $OUT/reconcile.txt"

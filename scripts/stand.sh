@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# example usage:    scripts/stand.sh <1|2|3>
+# Usage: scripts/stand.sh <1|2|3>
 # Starts N API instances behind nginx with the SAME total DB connection budget (E1).
 # POOL_TOTAL (default 12) is split evenly: 12 -> 12 / 6 / 4 per instance.
 set -euo pipefail
@@ -22,6 +22,7 @@ done
 
 docker compose --profile scale up -d --build --wait --remove-orphans "${want[@]}"
 docker compose --profile scale up -d --force-recreate nginx
+docker compose --profile scale up -d --wait rabbitmq publisher consumer collector
 
 echo "Waiting for http://localhost:${PORT}/health ..."
 for _ in $(seq 1 30); do
