@@ -28,7 +28,9 @@ x-api: &api
   environment:
     DATABASE_URL: postgresql://${APP_USER:-bookflow}:${APP_PASSWORD:-bookflow_dev_password}@postgres-primary:5432/${APP_DATABASE:-bookflow}
     REPORT_DATABASE_URL: postgresql://${APP_USER:-bookflow}:${APP_PASSWORD:-bookflow_dev_password}@postgres-replica:5432/${APP_DATABASE:-bookflow}
-    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    # API_REDIS_URL set to empty => cache OFF (scripts/stand.sh does this by default); unset => cache ON
+    REDIS_URL: ${API_REDIS_URL-redis://redis:6379/0}
+    AVAILABILITY_CACHE_TTL_SECONDS: ${AVAILABILITY_CACHE_TTL_SECONDS:-5}
     DB_POOL_MAX: ${DB_POOL_MAX:-4}
   depends_on:
     db-init:

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# E1: 1, 2 and 3 API instances at the SAME arrival rate, cache OFF, same total pool budget.
+# Usage: RATE=100 [REPEATS=3] [POOL_TOTAL=12] [RECONCILE_CMD='...'] scripts/run_e1.sh
+# Order alternates between repeats (1 2 3 / 3 2 1 / 1 2 3) so slow drift of the host
+# does not always hit the same configuration.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+RATE="${RATE:?set RATE, e.g. RATE=100}"
+REPEATS="${REPEATS:-3}"
+export CACHE=off
+
+for rep in $(seq 1 "$REPEATS"); do
+  if (( rep % 2 == 1 )); then order="1 2 3"; else order="3 2 1"; fi
+  for n in $order; do
+    echo "=== E1 repeat $rep: $n instance(s), RATE=$RATE ==="
+    scripts/stand.sh "$n"
+    sleep 10   # let pools and nginx connections settle
+    scripts/run_k6.sh e1 "${n}inst" "$rep" mixed_fixed.js "RATE=$RATE"
+    out="results/e1/${n}inst/$rep"
+    if [ -n "${RECONCILE_CMD:-}" ]; then
+      bash -c "$RECONCILE_CMD" 2>&1 | tee "$out/reconcile.txt" || echo "RECONCILE FAILED for $out" | tee -a "$out/reconcile.txt"
+    else
+      echo "RECONCILE_CMD not set: stock reconciliation skipped for $out"
+    fi
+    sleep 15   # replication and queues drain before the next run
+  done
+done
+
+python3 scripts/summarize_e1.py
