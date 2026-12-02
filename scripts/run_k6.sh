@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Usage: scripts/run_k6.sh <experiment> <config> <repeat> <script.js> [KEY=VALUE ...]
+# Example: scripts/run_k6.sh e1 3inst 1 mixed_fixed.js RATE=100
+# Output:  results/<experiment>/<config>/<repeat>/
+# SEED = repeat number, so every configuration gets the same request sequence in repeat N.
+set -euo pipefail
+
+if [ "$#" -lt 4 ]; then
+  echo "usage: $0 <experiment> <config> <repeat> <script.js> [KEY=VALUE ...]" >&2; exit 1
+fi
+EXP="$1"; CFG="$2"; REP="$3"; SCRIPT="$4"; shift 4
+
+cd "$(dirname "$0")/.."
+OUT="results/$EXP/$CFG/$REP"
+mkdir -p "$OUT" results/nginx
+
+ENVARGS=(-e "SEED=$REP")
+for kv in "$@"; do ENVARGS+=(-e "$kv"); done
+
+# --- conditions of the run ---
+{
+  echo "date_utc=$(date -u +%FT%TZ)"
+  echo "commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "experiment=$EXP config=$CFG repeat=$REP script=$SCRIPT"
+  echo "k6_args=${ENVARGS[*]}"
+  echo "api_containers=$(docker ps --filter name=bookflow-api --format '{{.Names}}' | sort | tr '\n' ' ')"
+  echo "pool_per_instance=$(docker inspect bookflow-api1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^DB_POOL_MAX=' || echo DB_POOL_MAX=unset)"
+  echo "redis_url_set=$(docker inspect bookflow-api1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -c '^REDIS_URL=')"
+  echo "cpu_count=$(nproc)"
+  echo "mem_mb=$(free -m | awk '/Mem:/{print $2}')"
+} > "$OUT/meta.txt"
+
+: > results/nginx/access.log   # clean nginx log for this run
+
+# --- run k6: local binary if present, otherwise the official image on the compose network ---
+if command -v k6 >/dev/null 2>&1; then
+  echo "k6 location=host" >> "$OUT/meta.txt"
+  k6 run "${ENVARGS[@]}" -e "BASE_URL=${BASE_URL:-http://localhost:${NGINX_PORT:-80}}" \
+     --summary-export "$OUT/summary.json" "loadtest/$SCRIPT" 2>&1 | tee "$OUT/k6.log"
+else
+  NET="$(docker inspect bookflow-nginx --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
+  echo "k6 location=docker($NET)" >> "$OUT/meta.txt"
+  docker run --rm -i --network "$NET" \
+    -v "$PWD/loadtest:/loadtest:ro" -v "$PWD/$OUT:/out" grafana/k6 run \
+    "${ENVARGS[@]}" -e "BASE_URL=http://nginx" \
+    --summary-export /out/summary.json "/loadtest/$SCRIPT" 2>&1 | tee "$OUT/k6.log"
+fi
+
+# --- evidence from nginx ---
+cp results/nginx/access.log "$OUT/nginx_access.log"
+scripts/upstream_stats.sh "$OUT/nginx_access.log" > "$OUT/upstream.txt"
+awk '{for(i=1;i<=NF;i++) if($i ~ /^status=/) c[$i]++} END{for(k in c) print c[k], k}' \
+    "$OUT/nginx_access.log" | sort -rn > "$OUT/status_codes.txt"
+
+echo "Saved to $OUT"
+echo "--- requests per upstream ---"; cat "$OUT/upstream.txt"
+echo "--- status codes ---";          cat "$OUT/status_codes.txt"
