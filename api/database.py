@@ -23,7 +23,13 @@ def _open_pool(stack: ExitStack, variable: str):
     dsn = os.getenv(variable)
     if not dsn:
         return None
-    pool = ConnectionPool(dsn, min_size=0, max_size=4, timeout=3, open=False)
+    pool = ConnectionPool(
+        dsn,
+        min_size=0,
+        max_size=int(os.getenv("DB_POOL_MAX", "4")),
+        timeout=3,
+        open=False,
+    )
     return stack.enter_context(pool)
 
 
@@ -55,3 +61,4 @@ def transaction(request: Request, *, report: bool = False):
         if exc.sqlstate in BUSINESS_ERRORS:
             raise ApiError(*BUSINESS_ERRORS[exc.sqlstate]) from exc
         raise
+    
