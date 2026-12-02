@@ -1,3 +1,19 @@
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: Dockerfile
+  environment:
+    DATABASE_URL: postgresql://${APP_USER:-bookflow}:${APP_PASSWORD:-bookflow_dev_password}@postgres-primary:5432/${APP_DATABASE:-bookflow}
+    RABBITMQ_URL: amqp://${RABBITMQ_USER:-bookflow}:${RABBITMQ_PASSWORD:-bookflow_dev_password}@rabbitmq:5672/%2F
+  depends_on:
+    db-init:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+  restart: unless-stopped
+  networks:
+    - bookflow-network
+
 x-api: &api
   build:
     context: .
@@ -180,7 +196,63 @@ services:
     networks:
       - bookflow-network
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: bookflow-rabbitmq
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-bookflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-bookflow_dev_password}
+    ports:
+      - "15672:15672" # management UI / HTTP API (used by the metrics collector)
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
+  # Outbox -> RabbitMQ
+  publisher:
+    <<: *worker
+    container_name: bookflow-publisher
+    command: [ "python", "-m", "api.events.publisher" ]
+
+  # RabbitMQ -> shipment_event_log
+  consumer:
+    <<: *worker
+    container_name: bookflow-consumer
+    command: [ "python", "-m", "api.events.consumer" ]
+
+  # Samples HTTP, replication lag and queue depth every METRICS_INTERVAL_S seconds
+  collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bookflow-collector
+    command: [ "python", "monitoring/collector.py" ]
+    environment:
+      PRIMARY_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres_dev_password}@postgres-primary:5432/postgres
+      RABBITMQ_API: http://rabbitmq:15672/api
+      RABBITMQ_USER: ${RABBITMQ_USER:-bookflow}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-bookflow_dev_password}
+      INTERVAL_S: ${METRICS_INTERVAL_S:-5}
+    volumes:
+      - ./results:/results
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bookflow-network
+
 volumes:
+  rabbitmq_data:
   postgres_primary_data:
   postgres_replica_data:
 
