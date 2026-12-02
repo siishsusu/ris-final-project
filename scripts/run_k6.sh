@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 OUT="results/$EXP/$CFG/$REP"
 mkdir -p "$OUT" results/nginx
 
-ENVARGS=(-e "SEED=$REP")
+ENVARGS=(-e "SEED=$((REP + ${SEED_OFFSET:-0}))")
 for kv in "$@"; do ENVARGS+=(-e "$kv"); done
 
 # --- conditions of the run ---
@@ -35,6 +35,21 @@ touch results/nginx/access.log
 LOG_START=$(stat -c %s results/nginx/access.log)   # this run = bytes appended after this point
 T_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
+# --- host and container load during the run (explains runs hit by something outside the app) ---
+STATS_PID=""
+if [ "${STATS:-1}" = "1" ]; then
+  (
+    while true; do
+      ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      echo "$ts,host-loadavg1,$(cut -d' ' -f1 /proc/loadavg),"
+      docker stats --no-stream --format "$ts,{{.Name}},{{.CPUPerc}},{{.MemUsage}}" 2>/dev/null
+      sleep 2
+    done
+  ) > "$OUT/docker_stats.csv" 2>/dev/null &
+  STATS_PID=$!
+  trap '[ -n "$STATS_PID" ] && kill "$STATS_PID" 2>/dev/null || true' EXIT
+fi
+
 # --- run k6: local binary if present, otherwise the official image on the compose network ---
 if command -v k6 >/dev/null 2>&1; then
   echo "k6 location=host" >> "$OUT/meta.txt"
@@ -49,7 +64,10 @@ else
     --summary-export /out/summary.json "/loadtest/$SCRIPT" 2>&1 | tee "$OUT/k6.log"
 fi
 
+[ -n "$STATS_PID" ] && { kill "$STATS_PID" 2>/dev/null || true; wait "$STATS_PID" 2>/dev/null || true; }
+
 # --- evidence from nginx ---
+sleep 2   # nginx flushes its buffered access log every second
 T_END=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 tail -c +$((LOG_START + 1)) results/nginx/access.log > "$OUT/nginx_access.log"
 if [ -f results/metrics/metrics.csv ]; then
