@@ -1,6 +1,6 @@
 // E4: stepped arrival rate with a fixed number of instances (open model).
 //   k6 run -e BASE_URL=http://localhost -e STEPS=50,100,200,300,400 -e STEP_S=60 loadtest/mixed_steps.js
-import { mixedIteration, vuBudget } from './lib.js';
+import { mixedIteration } from './lib.js';
 
 const STEPS = (__ENV.STEPS || '50,100,200,300,400').split(',').map(Number);
 const STEP_S = Number(__ENV.STEP_S || 60);
@@ -16,7 +16,9 @@ STEPS.forEach((rate, i) => {
     startTime: `${i * STEP_S}s`,
     exec: 'run',
     tags: { step: String(rate) },
-    ...vuBudget(rate),
+    // do not pre-allocate VUs for every step at start (they all exist from the beginning)
+    preAllocatedVUs: Math.max(20, Math.ceil(rate / 10)),
+    maxVUs: rate * 2 + 100,
   };
   for (const m of ['http_req_duration{op:read}', 'http_req_duration{op:sale}']) {
     thresholds[m.replace('}', `,step:${rate}}`)] = ['max>=0'];
