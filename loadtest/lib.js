@@ -71,17 +71,30 @@ export function sell(storeId, bookId, qty = 1) {
   return res;
 }
 
-// One iteration of the base mix. The operation, store and book come from the
-// iteration number, so the sequence is identical for every instance count.
+// Sales walk through the (store, book) pairs with a fixed stride that is coprime with the
+// number of pairs. Inside one run no pair is sold twice, so the 5-40 unit stock of a pair
+// is not exhausted by chance and the comparison stays free of 409. The start offset depends
+// on SEED and on the scenario name, so repeats use different pairs.
+const PAIRS = STORE_IDS.length * BOOK_COUNT;
+const STRIDE = 99991;   // prime; coprime with 7 * 20000 and with any BOOK_COUNT that is not a multiple of it
+
+function salePair(n, base) {
+  const start = mix(base ^ 0x5bd1e995) % PAIRS;
+  const pair = (start + n * STRIDE) % PAIRS;
+  return { storeId: STORE_IDS[pair % STORE_IDS.length], bookId: Math.floor(pair / STORE_IDS.length) + 1 };
+}
+
+// One iteration of the base mix. The operation (read or sale) comes from the iteration
+// number, so the sequence is identical for every instance count.
 export function mixedIteration() {
   const n = exec.scenario.iterationInTest;
-  const base = (n * 3 + strHash(exec.scenario.name) + SEED * 7919) | 0;
-  const pick = mix(base);
-  const bookId = (mix(base + 1) % BOOK_COUNT) + 1;
+  const base = (strHash(exec.scenario.name) + SEED * 7919) | 0;
+  const pick = mix((base + n * 3) | 0);
   if (pick % 100 < SALE_PERCENT) {
-    sell(STORE_IDS[mix(base + 2) % STORE_IDS.length], bookId, 1);
+    const { storeId, bookId } = salePair(n, base);
+    sell(storeId, bookId, 1);
   } else {
-    readAvailability(bookId);
+    readAvailability((mix((base + n * 3 + 1) | 0) % BOOK_COUNT) + 1);
   }
 }
 
