@@ -20,6 +20,7 @@ for rep in $(seq 1 "$REPEATS"); do
     scripts/stand.sh "$n"
     scripts/reset_inventory.sh
     sleep 10   # let pools and nginx connections settle
+    scripts/wait_idle.sh
     scripts/run_k6.sh e1 "${n}inst" "$rep" mixed_fixed.js "RATE=$RATE"
     out="results/e1/${n}inst/$rep"
     if [ -n "${RECONCILE_CMD:-}" ]; then

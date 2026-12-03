@@ -27,6 +27,7 @@ for kv in "$@"; do ENVARGS+=(-e "$kv"); done
   echo "pool_per_instance=$(docker inspect bookflow-api1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^DB_POOL_MAX=' || echo DB_POOL_MAX=unset)"
   echo "redis_url=$(docker inspect bookflow-api1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^REDIS_URL=' || echo REDIS_URL=unset)   # empty value = cache OFF"
   echo "cache_ttl=$(docker inspect bookflow-api1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^AVAILABILITY_CACHE_TTL_SECONDS=' || echo unset)"
+  echo "host_load1_at_start=$(cut -d' ' -f1 /proc/loadavg)"
   echo "cpu_count=$(nproc)"
   echo "mem_mb=$(free -m | awk '/Mem:/{print $2}')"
 } > "$OUT/meta.txt"
