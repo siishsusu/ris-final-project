@@ -51,7 +51,7 @@ def analyse(path: Path):
         base_p95 = base_p95 or r95
         rows.append({
             "target": t, "actual": actual, "ratio": actual / t, "err_pct": err_pct,
-            "dropped": cnt(f"dropped_iterations{{step:{t}}}"),
+            "dropped": max(0, round(t * step_s - reqs)),   # shortfall: dropped_iterations is not step-tagged
             "r95": r95, "r99": p(f"http_req_duration{{op:read,step:{t}}}", "p(99)"),
             "s95": p(f"http_req_duration{{op:sale,step:{t}}}", "p(95)"),
             "s99": p(f"http_req_duration{{op:sale,step:{t}}}", "p(99)"),

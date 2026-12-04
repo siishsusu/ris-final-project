@@ -6,6 +6,7 @@ Actual RPS = successful-phase request count / MEASURE_S. (k6 divides tagged coun
 the WHOLE test duration, so its own "rate" for phase:measure is too low - do not use it.)
 """
 import json
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -28,6 +29,11 @@ def load(path: Path) -> dict:
         return val(m[name], "count") if name in m else 0
 
     reqs = count("http_reqs{phase:measure}")
+    # k6 does not copy the scenario tags onto dropped_iterations, so the tagged counter is
+    # always 0. Use the shortfall instead: planned iterations (RATE x MEASURE_S) minus requests.
+    meta = (path.parent / "meta.txt").read_text() if (path.parent / "meta.txt").exists() else ""
+    rate = re.search(r"-e RATE=(\d+(?:\.\d+)?)", meta)
+    shortfall = max(0, round(float(rate.group(1)) * MEASURE_S - reqs)) if rate else None
     return {
         "rps": reqs / MEASURE_S,
         "read_p95": trend("http_req_duration{phase:measure,op:read}", "p(95)"),
@@ -38,7 +44,7 @@ def load(path: Path) -> dict:
         "transport": count("bf_transport_err{phase:measure}"),
         "409": count("bf_expected_409{phase:measure}"),
         "unexp4xx": count("bf_unexpected_4xx{phase:measure}"),
-        "dropped": count("dropped_iterations{phase:measure}"),
+        "dropped": shortfall,
     }
 
 
@@ -72,7 +78,7 @@ def main():
             f"| {cfg.name} | {len(runs)} | {cell(col('rps'))} | {cell(col('read_p95'), 2)} | "
             f"{cell(col('read_p99'), 2)} | {cell(col('sale_p95'), 2)} | {cell(col('sale_p99'), 2)} | "
             f"{sum(col('5xx'))} | {sum(col('transport'))} | {sum(col('409'))} | "
-            f"{sum(col('unexp4xx'))} | {sum(col('dropped'))} |"
+            f"{sum(col('unexp4xx'))} | {sum(x or 0 for x in col('dropped'))} |"
         )
     lines.append("")
     lines.append("Cells are median (min-max) over repeats; error columns are sums over repeats. "
