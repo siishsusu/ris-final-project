@@ -72,12 +72,17 @@ def plot_e1(directory, out_dir, measure_s):
     if target:
         axes[0].axhline(target, color="red", linestyle="--", linewidth=1, label=f"ціль {target}")
         axes[0].axhline(0.95 * target, color="red", linestyle=":", linewidth=1, label="95% цілі")
-        axes[0].legend(loc="lower right")
     for ax in axes[1:]:
         ax.set_yscale("log")
-    axes[1].legend(loc="upper right")
+    # one legend below the panels so that it never hides data points
+    handles, labels = [], []
+    for ax in axes[:2]:
+        h, l = ax.get_legend_handles_labels()
+        handles += h
+        labels += l
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
     fig.suptitle(f"E1: {d.name} — кожна точка один повтор, лінія медіана читання")
-    fig.tight_layout()
+    fig.tight_layout(rect=[0, 0.07, 1, 0.95])
     out = Path(out_dir) / f"{d.name}_e1.png"
     fig.savefig(out, dpi=150)
     print("saved", out)
