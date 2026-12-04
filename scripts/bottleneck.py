@@ -9,6 +9,7 @@ and last STEP_S seconds each. CPU is the docker figure: 100% = one full core,
 so the machine capacity is cpu_count * 100%. Cells are avg/max over the window.
 """
 import csv
+import math
 import re
 import sys
 from collections import defaultdict
@@ -26,6 +27,8 @@ m = re.search(r"STEPS=([\d,]+)", meta.get("k6_args", ""))
 if not m:
     sys.exit("STEPS not found in meta.txt (is this an E4 run?)")
 steps = [int(x) for x in m.group(1).split(",")]
+w = re.search(r"WARMUP_S=(\d+)", meta.get("k6_args", ""))
+warmup = int(w.group(1)) if w else 0   # old runs have no warm-up phase
 cpus = int(meta.get("cpu_count", "0") or 0)
 
 first = (run / "nginx_access.log").open().readline().split()[0]
@@ -41,7 +44,7 @@ with (run / "docker_stats.csv").open() as fh:
             ts = datetime.strptime(row[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         except ValueError:
             continue
-        idx = int((ts - t0).total_seconds() // step_s)
+        idx = math.floor(((ts - t0).total_seconds() - warmup) / step_s)
         if not 0 <= idx < len(steps):
             continue
         if row[1] == "host-loadavg1":
