@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 
 CSV="${1:-${INVENTORY_CSV:-data_generation/output/inventory.csv}}"
 [ -f "$CSV" ] || { echo "inventory CSV not found: $CSV" >&2; exit 1; }
-PSQL=(docker exec -i bookflow-primary psql -U postgres -d bookflow -v ON_ERROR_STOP=1)
+if [ -n "${PSQL_CMD:-}" ]; then read -ra PSQL <<<"$PSQL_CMD"; else
+  PSQL=(docker exec -i bookflow-primary psql -U postgres -d bookflow -v ON_ERROR_STOP=1)
+fi
 
 {
   echo "BEGIN;"
@@ -26,6 +28,7 @@ PSQL=(docker exec -i bookflow-primary psql -U postgres -d bookflow -v ON_ERROR_S
 "${PSQL[@]}" -q -c "VACUUM (ANALYZE) inventory;"
 "${PSQL[@]}" -q -c "CHECKPOINT;"
 
+[ "${SKIP_REPLICA_WAIT:-0}" = "1" ] && { echo "Inventory reset (replica wait skipped)."; exit 0; }
 echo "Waiting for the replica to catch up..."
 for _ in $(seq 1 60); do
   lag="$("${PSQL[@]}" -qAt -c "SELECT COALESCE(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn), -1)::bigint FROM pg_stat_replication LIMIT 1;" || echo -1)"
