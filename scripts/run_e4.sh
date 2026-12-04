@@ -35,9 +35,10 @@ for rep in $(seq 1 "$REPEATS"); do
   if [ -n "${RECONCILE_CMD:-}" ]; then
     bash -c "$RECONCILE_CMD" 2>&1 | tee "$out/reconcile.txt" || echo "RECONCILE FAILED for $out" | tee -a "$out/reconcile.txt"
   else
-    echo "RECONCILE_CMD not set: stock reconciliation skipped for $out"
+    scripts/reconcile.sh "$out" 2>&1 | tee "$out/reconcile.txt" || echo "RECONCILE FAILED for $out" | tee -a "$out/reconcile.txt"
   fi
   sleep 20
 done
 
-python3 scripts/summarize_e4.py "results/e4/${N}inst" "$STEP_S"
+python3 scripts/summarize_e4.py "results/e4/${N}inst" "$STEP_S" \
+  || echo "Summary failed, but the results are saved. Run by hand from the project root: python3 scripts/summarize_e4.py results/e4/${N}inst $STEP_S"
