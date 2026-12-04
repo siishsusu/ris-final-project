@@ -25,7 +25,7 @@ fi
   echo "COMMIT;"
 } | "${PSQL[@]}"
 
-"${PSQL[@]}" -q -c "VACUUM (ANALYZE) inventory;"
+"${PSQL[@]}" -q -c "VACUUM (ANALYZE) inventory, sales;"
 "${PSQL[@]}" -q -c "CHECKPOINT;"
 
 [ "${SKIP_REPLICA_WAIT:-0}" = "1" ] && { echo "Inventory reset (replica wait skipped)."; exit 0; }
