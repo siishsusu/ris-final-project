@@ -1,0 +1,56 @@
+date_utc=2026-12-05T06:21:39Z
+git_commit=60b59cb7c65ccee3b691717698c4915f2f67b36b
+git_tag=none
+
+## Host
+kernel=6.18.58.1-microsoft-standard-WSL2
+wsl=yes (Docker runs inside the WSL2 VM)
+cpu_model=Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz
+cpu_cores_visible=6
+memory_mb=11964
+project_path=/home/vladyslava/ris-final-project
+
+## Docker
+docker=29.9.2
+compose=5.6.1
+
+## Components
+postgres=postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)
+nginx=nginx version: nginx/1.27.5
+rabbitmq=3.13.7
+redis=Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=97c9b7ac751c8f00
+python=Python 3.12.16
+pkg:fastapi=0.115.12
+pkg:pika=1.5.1
+pkg:psycopg=3.2.6
+pkg:psycopg-pool=3.3.3
+pkg:redis=8.2.0
+pkg:uvicorn=0.34.0
+k6=k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64) (docker image grafana/k6)
+
+## Stand configuration (from compose)
+      AVAILABILITY_CACHE_TTL_SECONDS: "5"
+      DB_POOL_MAX: "4"
+      REDIS_URL: redis://redis:6379/0
+      AVAILABILITY_CACHE_TTL_SECONDS: "5"
+      DB_POOL_MAX: "4"
+      REDIS_URL: redis://redis:6379/0
+      AVAILABILITY_CACHE_TTL_SECONDS: "5"
+      DB_POOL_MAX: "4"
+      REDIS_URL: redis://redis:6379/0
+    AVAILABILITY_CACHE_TTL_SECONDS: "5"
+    DB_POOL_MAX: "4"
+    REDIS_URL: redis://redis:6379/0
+
+## Running containers
+bookflow-api1	d4e9fb2d5984	Up 29 seconds (healthy)
+bookflow-api2	6b48cf6288c9	Up 29 seconds (healthy)
+bookflow-api3	35d6f161dcb9	Up 29 seconds (healthy)
+bookflow-collector	ris-final-project-collector	Up 19 seconds
+bookflow-consumer	ris-final-project-consumer	Up 12 seconds
+bookflow-nginx	nginx:1.27-alpine	Up 20 seconds
+bookflow-primary	postgres:16	Up 7 minutes (healthy)
+bookflow-publisher	ris-final-project-publisher	Up 12 seconds
+bookflow-rabbitmq	rabbitmq:3.13-management-alpine	Up 19 seconds (healthy)
+bookflow-redis	redis:7-alpine	Up 7 minutes (healthy)
+bookflow-replica	postgres:16	Up 6 minutes (healthy)
