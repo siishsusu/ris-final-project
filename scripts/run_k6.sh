@@ -59,7 +59,7 @@ if command -v k6 >/dev/null 2>&1; then
 else
   NET="$(docker inspect bookflow-nginx --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
   echo "k6 location=docker($NET)" >> "$OUT/meta.txt"
-  docker run --rm -i --network "$NET" \
+  docker run --rm -i --user "$(id -u):$(id -g)" --network "$NET" \
     -v "$PWD/loadtest:/loadtest:ro" -v "$PWD/$OUT:/out" grafana/k6 run \
     "${ENVARGS[@]}" -e "BASE_URL=http://nginx" \
     --summary-export /out/summary.json "/loadtest/$SCRIPT" 2>&1 | tee "$OUT/k6.log"
