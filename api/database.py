@@ -19,7 +19,7 @@ BUSINESS_ERRORS = {
 }
 
 
-def _open_pool(stack: ExitStack, variable: str):
+def _open_pool(stack: ExitStack, variable: str, *, check=None):
     dsn = os.getenv(variable)
     if not dsn:
         return None
@@ -29,6 +29,7 @@ def _open_pool(stack: ExitStack, variable: str):
         max_size=int(os.getenv("DB_POOL_MAX", "4")),
         timeout=3,
         open=False,
+        check=check,
     )
     return stack.enter_context(pool)
 
@@ -37,7 +38,7 @@ def _open_pool(stack: ExitStack, variable: str):
 async def lifespan(app: FastAPI):
     with ExitStack() as stack:
         app.state.pool = _open_pool(stack, "DATABASE_URL")
-        app.state.report_pool = _open_pool(stack, "REPORT_DATABASE_URL")
+        app.state.report_pool = _open_pool(stack, "REPORT_DATABASE_URL", check=ConnectionPool.check_connection)
         app.state.availability_cache = open_availability_cache(stack)
         yield
 
