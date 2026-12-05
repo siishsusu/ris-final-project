@@ -12,6 +12,10 @@ EXP="$1"; CFG="$2"; REP="$3"; SCRIPT="$4"; shift 4
 
 cd "$(dirname "$0")/.."
 OUT="results/$EXP/$CFG/$REP"
+if [ -e "$OUT/summary.json" ] && [ "${OVERWRITE:-0}" != "1" ]; then
+  echo "ERROR: $OUT already has results. Move the old directory first (mv results/$EXP results/${EXP}_old) or set OVERWRITE=1." >&2
+  exit 1
+fi
 mkdir -p "$OUT" results/nginx
 
 ENVARGS=(-e "SEED=$((REP + ${SEED_OFFSET:-0}))")
@@ -70,6 +74,7 @@ fi
 # --- evidence from nginx ---
 sleep 2   # nginx flushes its buffered access log every second
 T_END=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+echo "date_end_utc=$T_END" >> "$OUT/meta.txt"
 tail -c +$((LOG_START + 1)) results/nginx/access.log > "$OUT/nginx_access.log"
 if [ -f results/metrics/metrics.csv ]; then
   awk -F, -v a="$T_START" -v b="$T_END" 'NR==1 || ($1>=a && $1<=b)' results/metrics/metrics.csv > "$OUT/metrics.csv"
