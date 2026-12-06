@@ -7,13 +7,16 @@
 | Файл | Зміст |
 |---|---|
 | `report-section.md` | Текст розділу звіту: стенд, методика, результати, вузьке місце, обмеження, висновки |
-| `slides.md` | Чернетка трьох слайдів |
-| `e1-300-summary.md` | Таблиця E1 при 300 rps (9 прогонів) |
-| `e1-600-summary.md` | Таблиця E1 при 600 rps (9 прогонів) |
-| `e3-summary.md` | Результати E3: коректність (A), ідемпотентність (B), затримка hot проти spread при 200 і 400 rps (C) |
-| `e4-verdict.md` | Вердикт E4: 3 повтори по 7 сходинок, межа інтервалом |
-| `bottleneck-r1.md` … `bottleneck-r3.md` | CPU контейнерів і `load1` хоста по сходинках E4 |
-| `e1_300_e1.png`, `e1_600_e1.png`, `e4.png` | Графіки |
+| `e1/e1-300-summary.md` | Таблиця E1 при 300 rps (9 прогонів) |
+| `e1/e1-600-summary.md` | Таблиця E1 при 600 rps (9 прогонів) |
+| `e3/e3-summary.md` | Результати E3: коректність (A), ідемпотентність (B), затримка hot проти spread при 200 і 400 rps (C) |
+| `e4/e4-verdict.md` | Вердикт E4: 3 повтори по 7 сходинок, межа інтервалом |
+| `e4/e4-scaling.md` | E4 для 1, 2 і 3 інстансів: межі інтервалами, масштабування, межа за затримкою, якісні висновки з CPU |
+| `e4/e4_summary_1inst.txt`, `e4/e4_summary_2inst.txt`, `e4/e4_summary_3inst.txt`, `e4/e4_scaling.txt` | Таблиці сходинок і вердикти по повторах для кожної конфігурації та зведений файл |
+| `e4/bottleneck-E4-N1.md`, `e4/bottleneck-E4-N2.md`, `e4/bottleneck-E4-N3.md` | CPU контейнерів і `load1` хоста по сходинках E4 для 1, 2 і 3 інстансів |
+| `e4/bottleneck-r1.md`, `e4/bottleneck-r2.md` `e4/bottleneck-r3.md` | CPU контейнерів і `load1` хоста по сходинках E4 |
+| `e1/e1_300_e1.png`, `e1/e1_600_e1.png` | Графіки E1 |
+| `e4/e4_1inst.png`, `e4/e4_2inst.png`, `e4/e4_3inst.png`, `e4/e4.png` | Графіки E4: по конфігурації та спільний (усі 9 повторів, кожна лінія один повтор) |
 | `environment.txt` | Версії компонентів, хост, коміт, конфігурація Compose |
 
 ## Як відтворити
@@ -106,7 +109,17 @@ done
 ```
 Таблицю затримок C (медіана і мін–макс по повторах, відношення hot/spread) будує Python-скрипт зі `summary.json`; його вивід збережено в `raw/e3/report_table_C.txt`.
 
-**E4** (три повтори, кожен після перезапуску середовища; `r` = 1, 2, 3):
+**E4 для 1 і 2 інстансів** (три повтори, кожен після перезапуску середовища; сходинки підібрано під межу кожної конфігурації; `N` = 1 або 2, `r` = 1, 2, 3):
+```bash
+CACHE=off scripts/stand.sh $N
+# N=1: STEPS=200,300,400,500,600     N=2: STEPS=400,500,600,700,800,900,1000
+INSTANCES=$N STEPS=<сходинки> REPEATS=1 scripts/run_e4.sh
+head -8 results/e4/${N}inst/summary.md
+mv results/e4 results/e4_${N}inst_r$r
+cat results/e4_${N}inst_r$r/${N}inst/1/reconcile.txt    # PASS
+```
+
+**E4 для 3 інстансів** (три повтори, кожен після перезапуску середовища; `r` = 1, 2, 3):
 ```bash
 INSTANCES=3 STEPS=800,900,1000,1100,1200,1300,1400 REPEATS=1 scripts/run_e4.sh
 head -8 results/e4/3inst/summary.md        # ворота: сходинка 800 стійка, p95 менше 60 мс
@@ -121,6 +134,20 @@ python3 scripts/summarize_e4.py results/e4_r1/3inst results/e4_r2/3inst results/
 python3 scripts/plot_results.py e4 results/e4_r1/3inst results/e4_r2/3inst results/e4_r3/3inst
 python3 scripts/plot_results.py e1 results/e1_300 results/e1_600
 for r in 1 2 3; do python3 scripts/bottleneck.py results/e4_r$r/3inst/1 60; done
+```
+
+**Збирання E4 для всіх конфігурацій** (каталоги 3 інстансів названо `e4_r$r/3inst`, а 1 і 2 інстансів `e4_${N}inst_r$r/${N}inst`):
+```bash
+dirs() { N=$1
+  if [ "$N" = 3 ]; then echo results/e4_r1/3inst results/e4_r2/3inst results/e4_r3/3inst
+  else echo results/e4_${N}inst_r1/${N}inst results/e4_${N}inst_r2/${N}inst results/e4_${N}inst_r3/${N}inst; fi; }
+for N in 1 2 3; do
+  python3 scripts/summarize_e4.py $(dirs $N) 60 | tee results/e4_summary_${N}inst.txt
+  python3 scripts/plot_results.py e4 $(dirs $N); mv e4.png e4_${N}inst.png      # перейменувати до наступного N; якщо скрипт пише e4.png деінде, змініть шлях
+  for d in $(dirs $N); do python3 scripts/bottleneck.py $d/1 60; done > bottleneck-E4-N$N.md
+done
+python3 scripts/plot_results.py e4 $(dirs 1) $(dirs 2) $(dirs 3)                 # спільний графік e4.png
+for N in 1 2 3; do echo "##### $N інстанс(и)"; cat results/e4_summary_${N}inst.txt; echo; done > results/e4_scaling.txt
 ```
 
 ## Як перевірити валідність результатів
@@ -148,4 +175,4 @@ for f in $(find raw/e3 -path '*C_hot_*' -name check.txt); do echo "$f"; cat "$f"
 
 ## Відомі обмеження
 
-Повний перелік у розділі 6 `report-section.md`. Головне: усе працює на одному хості разом із генератором k6, CPU-таблиці `bottleneck-r*.md` мають непояснений періодичний візерунок по сходинках (використовувати лише якісно), E4 проведено тільки для 3 інстансів. Для E3: три повтори на конфігурацію, перевірено 200, 250, 300 і 400 rps (при 250 один повтор hot із трьох зіпсований, при 300 стабільно гірший, тож поріг це перехідна зона між 200 і 300), при 400 rps на гарячій парі розкид між повторами дуже великий (p95 від 41 до 941 мс), а механізм (блокування рядка) прямо не виміряно.
+Повний перелік у розділі 6 `report-section.md`. Головне: усе працює на одному хості разом із генератором k6, CPU-таблиці `bottleneck-r*.md` мають періодичний візерунок по сходинках, E4 проведено для 1, 2 і 3 інстансів із різними діапазонами сходинок, тож межі порівнюються інтервалами; сходинка вважається стійкою за виконанням щонайменше 95 % цілі, а не за затримкою, і затримка стає непридатною на сходинку-дві раніше (див. `e4-scaling.md`). Для E3: три повтори на конфігурацію, перевірено 200, 250, 300 і 400 rps (при 250 один повтор hot із трьох зіпсований, при 300 стабільно гірший, тож поріг це перехідна зона між 200 і 300), при 400 rps на гарячій парі розкид між повторами дуже великий (p95 від 41 до 941 мс), а механізм (блокування рядка) прямо не виміряно.
