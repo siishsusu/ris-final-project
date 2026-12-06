@@ -1,6 +1,6 @@
-# Результати вимірювань (E1, E3, E4)
+# Результати вимірювань (E1, E2, E3, E4)
 
-Тека містить підсумки експериментів E1 (1/2/3 інстанси API при однаковому RPS), E3 (одночасні продажі однієї книги) і E4 (сходинки навантаження), графіки, умови стенда й сирі виміри.
+Тека містить підсумки експериментів E1 (1/2/3 інстанси API при однаковому RPS), E2 (читання з Redis і без нього, свіжість кешу), E3 (одночасні продажі однієї книги) і E4 (сходинки навантаження), графіки, умови стенда й сирі виміри.
 
 ## Що де лежить
 
@@ -9,14 +9,16 @@
 | `report-section.md` | Текст розділу звіту: стенд, методика, результати, вузьке місце, обмеження, висновки |
 | `e1/e1-300-summary.md` | Таблиця E1 при 300 rps (9 прогонів) |
 | `e1/e1-600-summary.md` | Таблиця E1 при 600 rps (9 прогонів) |
-| `e3/e3-summary.md` | Результати E3: коректність (A), ідемпотентність (B), затримка hot проти spread при 200 і 400 rps (C) |
+| `e2/e2-summary.md` | Результати E2: кеш off/on (SQL на 1000 читань, влучання, p95/p99) і вимір свіжості після продажу |
+| `e2/e2_staleness.txt` | Сирий вивід виміру свіжості (5 прогонів, крок опитування 0.05 с) |
+| `e3/e3-summary.md` | Результати E3: коректність (A), ідемпотентність (B), затримка hot проти spread при 200, 250, 300 і 400 rps (C) |
 | `e4/e4-verdict.md` | Вердикт E4: 3 повтори по 7 сходинок, межа інтервалом |
 | `e4/e4-scaling.md` | E4 для 1, 2 і 3 інстансів: межі інтервалами, масштабування, межа за затримкою, якісні висновки з CPU |
-| `e4/e4_summary_1inst.txt`, `e4/e4_summary_2inst.txt`, `e4/e4_summary_3inst.txt`, `e4/e4_scaling.txt` | Таблиці сходинок і вердикти по повторах для кожної конфігурації та зведений файл |
+| `e4/e4_summary_1inst.txt`, `e4_summary_2inst.txt`, `e4_summary_3inst.txt`, `e4_scaling.txt` | Таблиці сходинок і вердикти по повторах для кожної конфігурації та зведений файл |
 | `e4/bottleneck-E4-N1.md`, `e4/bottleneck-E4-N2.md`, `e4/bottleneck-E4-N3.md` | CPU контейнерів і `load1` хоста по сходинках E4 для 1, 2 і 3 інстансів |
-| `e4/bottleneck-r1.md`, `e4/bottleneck-r2.md` `e4/bottleneck-r3.md` | CPU контейнерів і `load1` хоста по сходинках E4 |
+| `e4/bottleneck-r1.md` … `e4/bottleneck-r3.md` | CPU контейнерів і `load1` хоста по сходинках E4 |
 | `e1/e1_300_e1.png`, `e1/e1_600_e1.png` | Графіки E1 |
-| `e4/e4_1inst.png`, `e4/e4_2inst.png`, `e4/e4_3inst.png`, `e4/e4.png` | Графіки E4: по конфігурації та спільний (усі 9 повторів, кожна лінія один повтор) |
+| `e4/e4_1inst.png`, `e4/e4_2inst.png`, `e4_3inst.png`, `e4/e4.png` | Графіки E4: по конфігурації та спільний (усі 9 повторів, кожна лінія один повтор) |
 | `environment.txt` | Версії компонентів, хост, коміт, конфігурація Compose |
 
 ## Як відтворити
@@ -46,6 +48,61 @@ mv results/e1 results/e1_600_b
 mkdir -p results/e1_600 && cp -r results/e1_600_a/* results/e1_600/ && cp -r results/e1_600_b/* results/e1_600/
 mv results/e1_600 results/e1 && python3 scripts/summarize_e1.py && mv results/e1 results/e1_600
 ```
+
+**E2, свіжість після продажу** (кеш увімкнено, TTL 5 с; виконувати поза основним заміром; після циклу відновити запас `scripts/reset_inventory.sh`, бо цикл списує по одній одиниці):
+```bash
+docker ps --format '{{.Names}}' | grep -i redis       # назва контейнера Redis
+RC="docker exec bookflow-redis redis-cli"             # підставте назву з виводу
+$RC PING                                              # PONG
+# qty4 це допоміжна функція, що читає залишок книги 1 для магазину 4 через Nginx; визначте її у цій самій сесії
+for i in 1 2 3 4 5; do
+  del=$($RC DEL bookflow:availability:v1:1)
+  old=$(qty4)
+  ttl=$($RC TTL bookflow:availability:v1:1)           # очікуємо близько 5; -2 означає, що ключ названо інакше або кеш вимкнено
+  code=$(curl -s -o /dev/null -w "%{http_code}" -X POST localhost/sales -H 'Content-Type: application/json' \
+         -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" -d '{"store_id":4,"book_id":1,"qty":1}')
+  t0=$(date +%s.%N); last_old=$t0
+  while :; do cur=$(qty4); now=$(date +%s.%N); [ "$cur" != "$old" ] && break; last_old=$now; sleep 0.05; done
+  awk -v a=$last_old -v b=$now -v t=$t0 -v i=$i -v c=$code -v o=$old -v n=$cur -v d=$del -v l=$ttl \
+    'BEGIN{printf "прогін %d: DEL=%s, TTL після заповнення=%s, продаж=%s, було %s стало %s, останнє старе +%.2f с, перше нове +%.2f с\n", i, d, l, c, o, n, a-t, b-t}'
+  sleep 6
+done | tee results/e2_staleness.txt
+```
+`DEL=0` у виводі означає, що ключ уже протермінувався (пауза 6 с більша за TTL), це нормально. 
+
+**E2, основні прогони** (кеш off/on × набір 200 і 5000 ID, 3 повтори, порядок off/on чергується; близько 45 хв, комп'ютер не чіпати). Назви `pool200` і `pool5000` означають розмір набору ID (`ID_POOL`), а не пул з'єднань з БД. Спершу канарка, як для E3 (rps ≈ 600, read p95 менше 150 мс):
+```bash
+export AVAILABILITY_CACHE_TTL_SECONDS=5
+CACHE=off scripts/stand.sh 3
+RATE=600 REPEATS=1 CONFIGS="3" scripts/run_e1.sh && python3 scripts/list_runs.py results/e1
+mv results/e1 results/canary_e2
+
+PSQL="docker exec bookflow-primary psql -U postgres -d bookflow -qAt"
+RC="docker exec bookflow-redis redis-cli"
+sqlc()   { $PSQL -c "SELECT coalesce(idx_scan,0)+coalesce(seq_scan,0) FROM pg_stat_user_tables WHERE relname='books'"; }
+redisc() { $RC INFO stats | tr -d '\r' | awk -F: '/^keyspace_hits/{h=$2} /^keyspace_misses/{m=$2} END{print h, m}'; }
+
+RATE=800
+run_e2() {   # cache(on|off)  розмір набору ID  повтор
+  local cfg="cache$1_pool$2" R="results/e2/cache$1_pool$2/$3"
+  $RC FLUSHALL >/dev/null
+  scripts/wait_idle.sh
+  sleep 15; local s0=$(sqlc); read h0 m0 <<<"$(redisc)"
+  scripts/run_k6.sh e2 $cfg $3 read_only.js RATE=$RATE ID_POOL=$2
+  sleep 15; local s1=$(sqlc); read h1 m1 <<<"$(redisc)"
+  local reads=$(python3 -c "import json;print(json.load(open('$R/summary.json'))['metrics']['http_reqs']['count'])")
+  echo "reads=$reads sql=$((s1-s0)) hits=$((h1-h0)) misses=$((m1-m0))" | tee $R/counters.txt
+}
+
+for r in 1 2 3; do
+  order="off on"; [ $((r % 2)) -eq 0 ] && order="on off"
+  for c in $order; do
+    CACHE=$c scripts/stand.sh 3
+    for pool in 200 5000; do run_e2 $c $pool $r; done
+  done
+done
+```
+Перевірка лічильників: `hits + misses` приблизно дорівнює `reads`, а `sql` приблизно дорівнює `misses` (відхилення в межах 1–2 %). Паузи по 15 с потрібні, бо статистика PostgreSQL оновлюється із запізненням. SQL рахується за скануваннями таблиці `books` на primary, а не за лічильниками шару API. Лічильники охоплюють весь прогін разом з розігрівом.
 
 **E3** (стенд із 3 інстансами, кеш вимкнено; усе в одній сесії терміналу, бо перевірку обліку треба зберегти одразу після кожного прогону):
 ```bash
@@ -171,8 +228,8 @@ for d in $(find raw -name upstream.txt); do echo "$d"; cat "$d"; done
 for f in $(find raw/e3 -path '*C_hot_*' -name check.txt); do echo "$f"; cat "$f"; done
 ```
 
-Очікування: у пункті 3 `redis_url` порожній, а `DB_POOL_MAX` має значення 12, 6 і 4 для 1, 2 і 3 інстансів. Для E3 пункт 1 охоплює лише spread-прогони, бо для hot запас пари змінено й звірка проти CSV не застосовується; їх перевіряє пункт 5.
+Очікування: у пункті 3 `redis_url` порожній, а `DB_POOL_MAX` має значення 12, 6 і 4 для 1, 2 і 3 інстансів. Якщо в `raw/` лежать пробні каталоги, у пунктах 1–3 їх треба виключити (наприклад, обмежити `find` потрібними підкаталогами). Для E3 пункт 1 охоплює лише spread-прогони, бо для hot запас пари змінено й звірка проти CSV не застосовується; їх перевіряє пункт 5.
 
 ## Відомі обмеження
 
-Повний перелік у розділі 6 `report-section.md`. Головне: усе працює на одному хості разом із генератором k6, CPU-таблиці `bottleneck-r*.md` мають періодичний візерунок по сходинках, E4 проведено для 1, 2 і 3 інстансів із різними діапазонами сходинок, тож межі порівнюються інтервалами; сходинка вважається стійкою за виконанням щонайменше 95 % цілі, а не за затримкою, і затримка стає непридатною на сходинку-дві раніше (див. `e4-scaling.md`). Для E3: три повтори на конфігурацію, перевірено 200, 250, 300 і 400 rps (при 250 один повтор hot із трьох зіпсований, при 300 стабільно гірший, тож поріг це перехідна зона між 200 і 300), при 400 rps на гарячій парі розкид між повторами дуже великий (p95 від 41 до 941 мс), а механізм (блокування рядка) прямо не виміряно.
+Повний перелік у розділі 6 `report-section.md`. Головне: усе працює на одному хості разом із генератором k6, CPU-таблиці `bottleneck-r*.md` мають непояснений періодичний візерунок по сходинках (використовувати лише якісно), E4 проведено для 1, 2 і 3 інстансів із різними діапазонами сходинок, тож межі порівнюються інтервалами, а не точними числами; сходинка вважається стійкою за виконанням щонайменше 95 % цілі, а не за затримкою, і затримка стає непридатною на сходинку-дві раніше (див. `e4-scaling.md`). Для E2: один темп (800 rps), один TTL (5 с) і два розміри набору ID; у конфігурації «кеш on, 200 ID» початковий прогін повтору 1 збігся з піком `load1` хоста 11.9 (p95 3141 мс, 668 rps) і його перепройдено поза чергуванням порядків (початковий у `results/e2_old`, причину піка не встановлено), свіжість виміряно на одній книзі. Для E3: три повтори на конфігурацію, перевірено 200, 250, 300 і 400 rps (при 250 один повтор hot із трьох зіпсований, при 300 стабільно гірший, тож поріг це перехідна зона між 200 і 300), при 400 rps на гарячій парі розкид між повторами дуже великий (p95 від 41 до 941 мс), а механізм (блокування рядка) прямо не виміряно.
