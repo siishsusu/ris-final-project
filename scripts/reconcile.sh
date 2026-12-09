@@ -21,6 +21,7 @@ if [ -n "${PSQL_CMD:-}" ]; then read -ra PSQL <<<"$PSQL_CMD"; else
 fi
 
 START="$(sed -n 's/^date_utc=//p' "$RUN/meta.txt" | head -1)"
+END="$(sed -n 's/^date_end_utc=//p' "$RUN/meta.txt" | head -1)"
 [ -n "$START" ] || { echo "date_utc not found in $RUN/meta.txt" >&2; exit 2; }
 
 ok201=$(grep -c "method=POST uri=/sales status=201" "$RUN/nginx_access.log" || true)
@@ -28,6 +29,7 @@ uncertain=$(grep "method=POST uri=/sales" "$RUN/nginx_access.log" | grep -c -E "
 
 result="$(
   {
+    echo "SET max_parallel_workers_per_gather = 0;"
     echo "CREATE TEMP TABLE inv_base (location_id bigint, book_id bigint, qty integer);"
     printf '%s\n' '\copy inv_base FROM STDIN WITH (FORMAT csv, HEADER true)'
     sed -e '$a\' "$CSV"
@@ -47,11 +49,21 @@ SELECT 'extra_pairs=' || COUNT(*)
   FROM inventory i LEFT JOIN inv_base b USING (location_id, book_id) WHERE b.qty IS NULL;
 SELECT 'negative_qty=' || COUNT(*) FROM inventory WHERE qty < 0;
 SQL
+    if [ -n "$END" ]; then
+      echo "SELECT 'later_rows=' || COUNT(*) FROM sales WHERE created_at > '$END'::timestamptz + interval '5 seconds';"
+    fi
   } | "${PSQL[@]}" -qAt
 )"
 
 get() { echo "$result" | sed -n "s/^$1=//p"; }
 rows=$(get window_rows); mism=$(get pair_mismatches); extra=$(get extra_pairs); neg=$(get negative_qty)
+later=$(get later_rows); later=${later:-0}
+if [ "$later" -gt 0 ]; then
+  echo "ERROR: $later sale(s) were created after this run ended (a later run?)." >&2
+  echo "The stock is restored before every run, so the check is valid only right after the run it belongs to." >&2
+  echo "Run scripts/reconcile.sh immediately after scripts/run_k6.sh, before the next reset." >&2
+  exit 2
+fi
 diff=$(( rows - ok201 ))
 
 echo "run:                 $RUN"
